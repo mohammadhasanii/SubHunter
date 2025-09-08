@@ -52,7 +52,7 @@ func ValidateDomain(domain string) (string, error) {
 	}
 
 	labels := strings.Split(domain, ".")
-	if len(labels) < 2 || len(labels) > 3 {
+	if len(labels) != 2 {
 		return "", fmt.Errorf("Please enter a main domain only, not a subdomain. Example: example.com")
 	}
 
@@ -152,7 +152,7 @@ func fetchSubdomains(domain string) map[string]struct{} {
 	url := fmt.Sprintf("https://crt.sh/?q=%%25.%s&output=json", domain)
 	resp, err := client.Get(url)
 	if err != nil {
-		fmt.Println("Error fetching subdomains:", err)
+		fmt.Println("\nError fetching subdomains:", err)
 		return map[string]struct{}{}
 	}
 	defer resp.Body.Close()
@@ -176,42 +176,14 @@ func fetchSubdomains(domain string) map[string]struct{} {
 	return subs
 }
 
-func main() {
-	// ---- Input validation loop ----
-	reader := bufio.NewReader(os.Stdin)
-	var domain string
-	for {
-		fmt.Print("Enter main domain (without http/https and subdomains): ")
-		input, _ := reader.ReadString('\n')
-		validDomain, err := ValidateDomain(input)
-		if err != nil {
-			fmt.Println("Error:", err)
-			continue
-		}
-		domain = validDomain
-		break
-	}
-	fmt.Println("✅ Domain accepted:", domain)
-
-	// ---- Spinner for loading subdomain collection ----
-	done := make(chan bool)
-	go spinner(done)
-
-	subdomains := fetchSubdomains(domain)
-	done <- true
-
-	if len(subdomains) == 0 {
-		fmt.Println("No subdomains found or request failed.")
-		return
-	}
-
+// Display results in table
+func DisplayResults(subdomains map[string]struct{}, domain string) {
 	sortedSubs := make([]string, 0, len(subdomains))
 	for sub := range subdomains {
 		sortedSubs = append(sortedSubs, sub)
 	}
 	sort.Strings(sortedSubs)
 
-	// ---- Table setup ----
 	table := tablewriter.NewWriter(os.Stdout)
 	table.SetHeader([]string{"Subdomain", "IP", "Sub", "Ports (if not CDN)", "Provider", "BehindCDN"})
 	table.SetAutoWrapText(false)
@@ -229,7 +201,6 @@ func main() {
 	resultsChan := make(chan Result, len(sortedSubs))
 	sem := make(chan struct{}, 20)
 
-	// ---- Process subdomains concurrently ----
 	for _, sub := range sortedSubs {
 		wg.Add(1)
 		sem <- struct{}{}
@@ -238,12 +209,20 @@ func main() {
 			defer func() { <-sem }()
 			ips, err := net.LookupHost(s)
 			if err != nil || len(ips) == 0 {
+				resultsChan <- Result{
+					Sub:       s,
+					IP:        "not resolved",
+					IsSub:     "true",
+					Ports:     "",
+					Provider:  "",
+					BehindCDN: "",
+				}
 				return
 			}
 			ip := ips[0]
-			isSub := "false"
-			if strings.HasSuffix(s, domain) {
-				isSub = "true"
+			isSub := "true"
+			if strings.TrimSpace(s) == domain {
+				isSub = "false"
 			}
 			provider, behindCDN := detectProviderCDN(s)
 			var portsStr string
@@ -267,11 +246,50 @@ func main() {
 	wg.Wait()
 	close(resultsChan)
 
-	// ---- Append results to table ----
 	for res := range resultsChan {
 		table.Append([]string{res.Sub, res.IP, res.IsSub, res.Ports, res.Provider, res.BehindCDN})
 	}
 
-	// ---- Render table ----
 	table.Render()
+}
+
+func main() {
+	reader := bufio.NewReader(os.Stdin)
+
+	for {
+		var domain string
+		for {
+			fmt.Print("Enter main domain (without http/https and subdomains): ")
+			input, _ := reader.ReadString('\n')
+			validDomain, err := ValidateDomain(input)
+			if err != nil {
+				fmt.Println("Error:", err)
+				continue
+			}
+			domain = validDomain
+			break
+		}
+
+		fmt.Println("✅ Domain accepted:", domain)
+
+		done := make(chan bool)
+		go spinner(done)
+		subdomains := fetchSubdomains(domain)
+		done <- true
+
+		if len(subdomains) == 0 {
+			fmt.Println("No subdomains found or request failed.")
+		} else {
+			DisplayResults(subdomains, domain)
+		}
+
+		fmt.Print("\nDo you want to scan another domain? (y/n): ")
+		choice, _ := reader.ReadString('\n')
+		choice = strings.TrimSpace(strings.ToLower(choice))
+		if choice != "y" {
+			fmt.Println("\nExiting program. Press Enter to close.")
+			reader.ReadString('\n')
+			break
+		}
+	}
 }
