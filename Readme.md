@@ -1,75 +1,54 @@
-# SubHunter
+# SubHunter v2
 
-SubHunter is a fast and concurrent tool to discover subdomains, detect open ports, and identify service providers. It also detects whether a domain is behind a CDN, helping security researchers and network engineers map the real infrastructure behind a target domain.
-
-## Features
-
-- **Subdomain Discovery**: Collects subdomains from crt.sh certificate transparency logs
-- **Port Scanning**: Detects open ports for non-CDN domains using concurrent scanning
-- **Service Detection**: Identifies service provider and hosting information
-- **CDN Detection**: Checks if domain is behind a Content Delivery Network
-- **High Performance**: Concurrent scanning architecture for faster results
-- **Clean Output**: Professional table-formatted results for easy analysis
-
-## Installation
-
-### Prerequisites
-- [Go](https://go.dev/dl/) version 1.19 or higher
-
-### Setup
-1. Clone the repository:
-```bash
-git clone https://github.com/mohammadhasanii/SubHunter.git
-cd SubHunter
-```
-
-2. Install dependencies:
-```bash
-go mod init subhunter
-go mod tidy
-```
+Subdomain recon tool. Queries crt.sh and HackerTarget in parallel, resolves IPs, detects CDN, and scans ports.
 
 ## Build
 
-### For Windows:
 ```bash
-go build -o SubHunter.exe main.go
+# Linux/macOS
+bash build.sh
+
+# Windows (PowerShell)
+./build.ps1
 ```
 
-### For Linux/macOS:
+Binaries output to `./dist/`.
+
+Or build manually:
+
 ```bash
-go build -o subhunter main.go
+go build -o subhunter .        # Linux
+go build -o SubHunter.exe .    # Windows
 ```
 
 ## Usage
 
-### Basic Usage
-```bash
-# Windows
-./SubHunter.exe
+Run the binary, enter a root domain when prompted.
 
-# Linux/macOS
-./subhunter
+```
+example.com   ✓
+google.com    ✓
+https://...   ✗
+sub.x.com     ✗
 ```
 
-### Input Format
-- Enter the main domain **without** `http://` or `https://`
-- Enter **root domain only** (no subdomains)
+## Output
 
-**Examples:**
-- ✅ `example.com`
-- ✅ `google.com`
-- ❌ `https://example.com`
-- ❌ `www.example.com`
+| Column | Description |
+|--------|-------------|
+| Subdomain | Discovered host |
+| IP | Resolved address |
+| Provider | Detected CDN/host |
+| CDN | Behind CDN? |
+| Open Ports | Scanned ports (skipped if CDN) |
 
+Ports checked: `21 22 25 80 443 3306 5432 8080 8443`
 
-## Output Format
+## Sources
 
-Results are displayed in a clean table containing:
-- **Subdomain**: Discovered subdomain
-- **Provider**: Hosting/cloud provider
-- **CDN Status**: Whether domain is behind CDN
-- **Open Ports**: List of detected open ports
-- **Response Time**: Average response time
+- [crt.sh](https://crt.sh) — certificate transparency logs
+- [HackerTarget](https://hackertarget.com) — passive DNS
 
+## Requirements
 
+Go 1.19+
