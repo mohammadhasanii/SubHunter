@@ -6,5 +6,6 @@
 
 bin/
 build/
+dist/
 
 vendor/
